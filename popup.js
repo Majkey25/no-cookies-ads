@@ -2,6 +2,7 @@ const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
 const themeButtons = document.querySelectorAll('[data-theme-value]');
 
 let settings = ProtectionSettings.sanitizeSettings();
+let pendingTheme = null;
 
 window.PopupApp = {
   getSettings: () => settings,
@@ -17,17 +18,12 @@ window.addEventListener('DOMContentLoaded', init);
 async function init() {
   const stored = await chrome.storage.local.get('settings');
   settings = ProtectionSettings.sanitizeSettings(stored.settings);
-  await chrome.storage.local.set({ settings });
 
   renderTheme();
   for (const button of themeButtons) {
     button.addEventListener('click', saveTheme);
   }
-  systemTheme.addEventListener('change', () => {
-    if (settings.theme === 'system') {
-      applyTheme('system');
-    }
-  });
+  systemTheme.addEventListener('change', renderTheme);
 
   await window.PopupAdguard.init();
   chrome.storage.onChanged.addListener((changes, areaName) => {
@@ -41,12 +37,21 @@ async function init() {
 }
 
 async function saveTheme(event) {
-  settings = ProtectionSettings.sanitizeSettings({
-    ...settings,
-    theme: event.currentTarget.dataset.themeValue
-  });
+  const change = { type: 'SET_THEME', theme: event.currentTarget.dataset.themeValue };
+  pendingTheme = change;
   renderTheme();
-  await chrome.storage.local.set({ settings });
+  try {
+    const response = await chrome.runtime.sendMessage(change);
+    if (!response?.ok) throw new Error(response?.error || 'Theme could not be saved');
+    if (pendingTheme === change) settings.theme = change.theme;
+  } catch (error) {
+    if (pendingTheme === change) setStatus(error.message || 'Theme could not be saved', 'error');
+  } finally {
+    if (pendingTheme === change) {
+      pendingTheme = null;
+      renderTheme();
+    }
+  }
 }
 
 function setStatus(message, type = 'info') {
@@ -63,8 +68,9 @@ function applyTheme(theme) {
 }
 
 function renderTheme() {
+  const theme = pendingTheme?.theme ?? settings.theme;
   for (const button of themeButtons) {
-    button.setAttribute('aria-pressed', String(button.dataset.themeValue === settings.theme));
+    button.setAttribute('aria-pressed', String(button.dataset.themeValue === theme));
   }
-  applyTheme(settings.theme);
+  applyTheme(theme);
 }

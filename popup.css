@@ -35,9 +35,11 @@
 
 body {
   width: 480px;
+  max-width: 100%;
   max-height: 640px;
   margin: 0;
   overflow-y: auto;
+  overflow-wrap: anywhere;
   background: var(--bg);
   color: var(--text);
 }
@@ -48,6 +50,7 @@ body {
 
 .hero {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
@@ -131,7 +134,7 @@ h1 {
 
 .theme-toggle .theme-button[aria-pressed="true"] {
   background: var(--accent);
-  color: #fff;
+  color: var(--bg);
 }
 
 .section-heading {
@@ -283,7 +286,7 @@ details.dashboard-section[open] > summary {
 
 .switch input:checked + span::after {
   transform: translateX(20px);
-  background: #fff;
+  background: var(--bg);
 }
 
 .switch-small input:checked + span::after {
@@ -339,14 +342,15 @@ textarea {
 }
 
 .metrics-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: 7px;
   margin-bottom: 8px;
 }
 
 .metrics-grid > div {
   display: grid;
+  flex: 1 0 4.5rem;
   gap: 2px;
   padding: 8px;
   border: 1px solid var(--line);
@@ -365,6 +369,7 @@ textarea {
 
 .preset-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
@@ -415,6 +420,8 @@ textarea {
 .filter-list {
   max-height: 230px;
   overflow-y: auto;
+  /* Keep keyboard focus clear of the sticky group title. */
+  scroll-padding-top: 2rem;
   border-top: 1px solid var(--line);
 }
 
@@ -585,6 +592,20 @@ summary:focus-visible {
   position: relative;
   z-index: 1;
   outline-offset: -2px;
+}
+
+.theme-button[aria-pressed="true"]:focus-visible {
+  outline-color: var(--bg);
+  outline-offset: -4px;
+}
+
+@media (forced-colors: active) {
+  .theme-toggle,
+  .switch {
+    --accent: ButtonText;
+    --bg: ButtonFace;
+    --text: ButtonText;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

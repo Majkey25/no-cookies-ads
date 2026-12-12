@@ -1,20 +1,19 @@
-# No Cookies & Ads v1.3.5
+# No Cookies & Ads v1.3.6
 
 ## Fixed
 
-- Publish the current tested extension package under a new patch version.
-- Exclude Chromium-generated `_metadata` caches from release ZIPs.
-- Include the dependency updates already validated on `main`.
+* Changing tabs or navigating to another site no longer lets an old popup switch change the wrong site's protection.
+* Saving one preference preserves other recent changes and unsaved editor text.
+* The extension checks that Chrome cleared its filtering rules before saving the off setting. If a change fails, it tries to restore the previous settings and warns you when it cannot confirm the result.
+* Narrow popups keep the current site switch visible. Keyboard focus stays on the selected filter after a save.
 
 Banner hiding does not accept or reject consent. Disable protection for a site and reload to review its privacy choices.
 
-## Validation and remaining limits
+## Recovery and remaining limits
 
-The release checks passed 37 unit tests and 20 Chromium fixture checks, including publication guards, archive cache exclusion, Assistant rule rejection, valid rule application, cookie hiding, scrolling, and allowlisting.
+If the popup shows **Filtering unknown**, follow the message in the popup. **Start engine** and **Stop engine** are under **Advanced and diagnostics**.
 
-Incognito isolation was checked against Chrome's documented split-worker behavior but was not verified live: the test browser did not start an extension worker within 30 seconds after enabling incognito access.
-
-The unchanged dependency graph reports 12 affected packages in npm audit (4 low, 8 high). The Zod collection-validation advisory (GHSA-mrhx-c7xc-m3w5) and the elliptic advisory (GHSA-848j-6mx2-7j84) remain unresolved in this release.
+Incognito isolation remains unverified in a live browser. This patch does not address the previously reported Zod (GHSA-mrhx-c7xc-m3w5) and elliptic (GHSA-848j-6mx2-7j84) advisories.
 
 ## Install
 

@@ -45,6 +45,9 @@ let blockedLog = [];
 let refreshTimer = null;
 let stateRevision = 0;
 let logRevision = 0;
+let pendingSave = null;
+let pendingFilterIds = null;
+const editorRevisions = new WeakMap();
 
 window.PopupAdguard = {
   init,
@@ -55,6 +58,7 @@ async function init() {
   wireEvents();
   await loadCatalog();
   await refreshDashboard();
+  renderFilters();
   refreshTimer = setInterval(refreshRuntimeOnly, 2000);
   window.addEventListener('unload', () => clearInterval(refreshTimer), { once: true });
 }
@@ -100,24 +104,35 @@ async function loadCatalog() {
   }
 }
 
-async function refreshDashboard() {
-  await refreshRuntimeOnly();
-  renderSettings();
+function refreshRuntimeOnly() {
+  return refreshDashboard(false);
 }
 
-async function refreshRuntimeOnly() {
-  let revision = stateRevision;
+async function refreshDashboard(includeSettings = true) {
+  if (pendingSave) return;
+  const revision = ++stateRevision;
   try {
     const state = await sendMessage({ type: 'GET_ADGUARD_STATE' });
     if (revision !== stateRevision) return;
-    revision = ++stateRevision;
     const tabChanged = dashboardState?.currentTabId !== state.currentTabId;
+    if (state.filteringUnconfirmed && !dashboardState?.filteringUnconfirmed) {
+      PopupApp.setStatus(state.lastConfigurationError, 'error');
+    }
     dashboardState = state;
     PopupApp.setSettings(state.settings);
-    renderRuntime();
+    if (includeSettings) renderSettings();
+    else renderRuntime();
     if (requestLogDetails.open) await refreshRequestLog(tabChanged);
   } catch (error) {
     if (revision !== stateRevision) return;
+    if (error.filteringUnconfirmed) {
+      dashboardState = {
+        ...dashboardState, filteringUnconfirmed: true, currentSiteProtected: false,
+        lastConfigurationError: error.message
+      };
+    }
+    if (includeSettings) renderSettings();
+    else if (error.filteringUnconfirmed) renderRuntime();
     PopupApp.setStatus(error.message || 'Failed to refresh AdGuard state', 'error');
   }
 }
@@ -147,6 +162,8 @@ function renderEditor(editor, value) {
 
 function renderSettings() {
   stateRevision += 1;
+  // Storage notifications for earlier saves must not reset controls still being edited.
+  if (pendingSave) return;
   const allSettings = PopupApp.getSettings();
   const settings = allSettings.adguard;
   adguardEnabledInput.checked = settings.enabled;
@@ -158,19 +175,21 @@ function renderSettings() {
   const presetName = AdguardFilters.presetForFilterIds(settings.filterIds);
   filterPreset.value = presetName;
   filterPresetHelp.textContent = PRESET_HELP[presetName] || PRESET_HELP.custom;
-  renderFilters();
+  renderFilterSelection();
   renderRuntime();
 }
 
 function renderRuntime() {
   const settings = PopupApp.getSettings().adguard;
-  engineStateLabel.textContent = dashboardState?.engineRunning ? 'Engine running' : 'Engine stopped';
-  currentSiteLabel.textContent = dashboardState?.currentHostname
-    ? dashboardState.currentHostname
-    : 'No supported page selected.';
-  currentSiteProtectionInput.checked = Boolean(dashboardState?.currentSiteProtected);
-  currentSiteProtectionInput.disabled = !dashboardState?.currentHostname;
-  allowlistCurrentSiteButton.disabled = !dashboardState?.currentHostname;
+  const { engineRunning, filteringUnconfirmed, currentHostname } = dashboardState || {};
+  engineStateLabel.textContent = filteringUnconfirmed
+    ? 'Filtering unknown'
+    : engineRunning ? 'Engine running' : 'Engine stopped';
+  currentSiteLabel.textContent = currentHostname || 'No supported page selected.';
+  const canProtectSite = Boolean(currentHostname && engineRunning && !filteringUnconfirmed && settings.enabled);
+  currentSiteProtectionInput.disabled = !canProtectSite;
+  currentSiteProtectionInput.checked = canProtectSite && dashboardState.currentSiteProtected;
+  allowlistCurrentSiteButton.disabled = !currentHostname;
   renderPrivacyStatus();
   enabledFilterCount.textContent = String(settings.filterIds.length);
   rulesCount.textContent = String(dashboardState?.rulesCount ?? 0);
@@ -179,8 +198,15 @@ function renderRuntime() {
   renderDiagnostics();
 }
 
+function renderFilterSelection() {
+  // Keep the focused checkbox in place across saves and storage notifications.
+  const selected = new Set(pendingFilterIds ?? PopupApp.getSettings().adguard.filterIds);
+  for (const input of filterList.querySelectorAll('input[data-filter-id]')) {
+    input.checked = selected.has(Number(input.dataset.filterId));
+  }
+}
+
 function renderFilters() {
-  const selected = new Set(PopupApp.getSettings().adguard.filterIds);
   const search = filterSearchInput.value.trim().toLowerCase();
   const visible = catalog.filter((filter) => {
     if (!search) {
@@ -221,13 +247,13 @@ function renderFilters() {
       const checkbox = document.createElement('input');
       checkbox.type = 'checkbox';
       checkbox.dataset.filterId = String(filter.id);
-      checkbox.checked = selected.has(filter.id);
       checkbox.setAttribute('aria-label', `Enable ${name.textContent}`);
       row.append(copy, checkbox);
       group.appendChild(row);
     }
     filterList.appendChild(group);
   }
+  renderFilterSelection();
 }
 
 async function handleFilterChange(event) {
@@ -236,7 +262,9 @@ async function handleFilterChange(event) {
     return;
   }
 
-  const selectedIds = selectedFilterIds();
+  const filter = { id: Number(checkbox.dataset.filterId), enabled: checkbox.checked };
+  const currentIds = pendingFilterIds ?? PopupApp.getSettings().adguard.filterIds;
+  const selectedIds = ProtectionSettings.updateFilterIds(currentIds, filter);
   const maxEnabled = dashboardState?.maxEnabledStaticRulesets;
   if (Number.isInteger(maxEnabled) && selectedIds.length > maxEnabled) {
     checkbox.checked = false;
@@ -244,7 +272,8 @@ async function handleFilterChange(event) {
     return;
   }
 
-  await applyControls();
+  pendingFilterIds = selectedIds;
+  await applyAdguard({ filter }, 'Filtering settings applied');
 }
 
 async function applyFilterPreset() {
@@ -270,60 +299,41 @@ async function applyFilterPreset() {
     return;
   }
 
-  const current = PopupApp.getSettings().adguard;
-  await applyAdguard({ ...current, filterIds }, `${presetLabel(presetName)} preset applied`);
+  await applyAdguard({ filterIds }, `${presetLabel(presetName)} preset applied`);
 }
 
 function presetLabel(value) {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
-async function applyControls() {
-  const current = PopupApp.getSettings().adguard;
-  const proposed = {
-    ...current,
-    enabled: adguardEnabledInput.checked,
-    braveEnabled: braveEnabledInput.checked,
-    filterIds: selectedFilterIds()
-  };
-  await applyAdguard(proposed, 'Filtering settings applied');
+function applyControls(event) {
+  const change = event?.target === braveEnabledInput
+    ? { braveEnabled: braveEnabledInput.checked }
+    : { enabled: adguardEnabledInput.checked };
+  return applyAdguard(change, 'Filtering settings applied');
 }
 
-async function applyPrivacyControls() {
-  try {
-    PopupApp.setStatus('Applying privacy settings...', 'info');
-    const state = await sendMessage({
-      type: 'APPLY_PRIVACY_SETTINGS',
-      privacy: {
-        blockThirdPartyCookies: blockThirdPartyCookiesInput.checked,
-        disableRelatedWebsiteSets: disableRelatedWebsiteSetsInput.checked
-      }
-    });
-    dashboardState = state;
-    PopupApp.setSettings(state.settings);
-    renderSettings();
-    PopupApp.setStatus('Privacy settings applied', 'success');
-  } catch (error) {
-    PopupApp.setStatus(error.message || 'Privacy settings could not be changed', 'error');
-    await refreshDashboard();
-  }
+function applyPrivacyControls(event) {
+  const privacy = event?.target === disableRelatedWebsiteSetsInput
+    ? { disableRelatedWebsiteSets: disableRelatedWebsiteSetsInput.checked }
+    : { blockThirdPartyCookies: blockThirdPartyCookiesInput.checked };
+  PopupApp.setStatus('Applying privacy settings...', 'info');
+  return saveSettings({ type: 'APPLY_PRIVACY_SETTINGS', privacy },
+    'Privacy settings applied', 'Privacy settings could not be changed');
 }
 
 async function applyAllowlist() {
-  const current = PopupApp.getSettings().adguard;
   await applyAdguard({
-    ...current,
     allowlist: AdguardUtils.parseDomainList(allowlistEditor.value)
   }, 'Allowlist applied', allowlistEditor);
 }
 
 async function applyUserRules() {
-  const current = PopupApp.getSettings().adguard;
   const rules = userRulesEditor.value
     .split(/\r?\n/)
     .map((rule) => rule.trim())
     .filter(Boolean);
-  await applyAdguard({ ...current, rules: [...new Set(rules)] }, 'User rules applied', userRulesEditor);
+  await applyAdguard({ rules: [...new Set(rules)] }, 'User rules applied', userRulesEditor);
 }
 
 async function resetUserRules() {
@@ -331,50 +341,68 @@ async function resetUserRules() {
   await applyUserRules();
 }
 
-async function applyAdguard(adguard, successMessage, editor = null) {
-  const submittedValue = editor?.value;
-  try {
-    PopupApp.setStatus('Applying...', 'info');
-    const state = await sendMessage({ type: 'APPLY_ADGUARD_SETTINGS', adguard });
-    dashboardState = state;
-    PopupApp.setSettings(state.settings);
-    if (editor && editor.value === submittedValue) editor.dataset.savedValue = submittedValue;
-    renderSettings();
-    PopupApp.setStatus(successMessage, 'success');
-  } catch (error) {
-    PopupApp.setStatus(error.message || 'Filtering configuration failed', 'error');
-    await refreshDashboard();
+function applyAdguard(adguard, successMessage, editor = null) {
+  if (adguard.filterIds) {
+    pendingFilterIds = adguard.filterIds;
+    renderFilterSelection();
   }
+  PopupApp.setStatus('Applying...', 'info');
+  return saveSettings({ type: 'APPLY_ADGUARD_SETTINGS', adguard },
+    successMessage, 'Filtering configuration failed', editor);
+}
+
+async function saveSettings(message, successMessage, errorMessage, editor = null) {
+  const submittedValue = editor?.value;
+  const revision = ++stateRevision;
+  if (editor) editorRevisions.set(editor, revision);
+  const request = sendMessage(message);
+  pendingSave = request;
+  let state;
+  try {
+    state = await request;
+    if (editor && editorRevisions.get(editor) === revision && editor.value === submittedValue) {
+      // Another control may already have rendered the saved, normalized text.
+      if (pendingSave) editor.dataset.savedValue = submittedValue;
+      else editor.value = editor.dataset.savedValue;
+    }
+  } catch (error) {
+    if (pendingSave !== request) return;
+    PopupApp.setStatus(error.message || errorMessage, 'error');
+  }
+  if (pendingSave !== request) return;
+  pendingSave = null;
+  pendingFilterIds = null;
+  if (!state) return refreshDashboard();
+  PopupApp.setStatus(successMessage, 'success');
+  // Another page may have changed settings after the worker took its snapshot.
+  if (revision !== stateRevision && JSON.stringify(state.settings) !== JSON.stringify(PopupApp.getSettings())) {
+    return refreshDashboard();
+  }
+  dashboardState = state;
+  PopupApp.setSettings(state.settings);
+  renderSettings();
 }
 
 async function toggleCurrentSiteProtection() {
   await setCurrentSiteProtection(currentSiteProtectionInput.checked);
 }
 
-async function setCurrentSiteProtection(protectedState) {
-  try {
-    const state = await sendMessage({
-      type: 'SET_CURRENT_SITE_PROTECTION',
-      protected: protectedState
-    });
-    dashboardState = state;
-    PopupApp.setSettings(state.settings);
-    renderSettings();
-    PopupApp.setStatus(protectedState ? 'Current site protected' : 'Current site allowlisted', 'success');
-  } catch (error) {
-    PopupApp.setStatus(error.message || 'Current-site protection could not be changed', 'error');
-    await refreshDashboard();
-  }
+function setCurrentSiteProtection(protectedState) {
+  const hostname = dashboardState?.currentHostname;
+  return saveSettings({
+    type: 'SET_CURRENT_SITE_PROTECTION',
+    tabId: dashboardState?.currentTabId,
+    hostname,
+    protected: protectedState
+  }, protectedState ? `${hostname} protected` : `${hostname} allowlisted`, 'Current-site protection could not be changed');
 }
 
 async function runCommand(type, successMessage) {
+  if (type === 'START_ADGUARD' || type === 'STOP_ADGUARD') {
+    return saveSettings({ type }, successMessage, 'Filtering command failed');
+  }
   try {
-    const response = await sendMessage({ type });
-    if (response.settings) {
-      dashboardState = response;
-      PopupApp.setSettings(response.settings);
-      renderSettings();
-    }
+    await sendMessage({ type });
     PopupApp.setStatus(successMessage, 'success');
   } catch (error) {
     PopupApp.setStatus(error.message || 'Filtering command failed', 'error');
@@ -452,11 +480,12 @@ function renderRequestLog() {
 function renderDiagnostics() {
   const allSettings = PopupApp.getSettings();
   const settings = allSettings.adguard;
+  const { engineRunning, filteringUnconfirmed } = dashboardState || {};
   const cookies = dashboardState?.privacyStatus?.thirdPartyCookies;
   const related = dashboardState?.privacyStatus?.relatedWebsiteSets;
   const lines = [
-    `Engine: ${dashboardState?.engineRunning ? 'running' : 'stopped'}`,
-    `Filtering: ${settings.enabled ? 'enabled' : 'disabled'}`,
+    `Engine: ${engineRunning ? 'running' : filteringUnconfirmed ? 'unknown' : 'stopped'}`,
+    `Filtering: ${filteringUnconfirmed ? 'unknown' : engineRunning && settings.enabled ? 'enabled' : 'disabled'}`,
     `Filters: ${settings.filterIds.length}`,
     `Filter IDs: ${settings.filterIds.join(', ') || 'none'}`,
     `Loaded rules: ${dashboardState?.rulesCount ?? 0}`,
@@ -502,18 +531,6 @@ async function copyDiagnostics() {
   await copyText(diagnostics.textContent, 'Diagnostics copied');
 }
 
-function selectedFilterIds() {
-  const selected = new Set(PopupApp.getSettings().adguard.filterIds);
-  for (const input of filterList.querySelectorAll('input[data-filter-id]')) {
-    const id = Number(input.dataset.filterId);
-    if (input.checked) selected.add(id);
-    else selected.delete(id);
-  }
-  return [...selected]
-    .filter(Number.isInteger)
-    .sort((a, b) => a - b);
-}
-
 async function copyText(text, successMessage) {
   try {
     await navigator.clipboard.writeText(text || '');
@@ -526,7 +543,9 @@ async function copyText(text, successMessage) {
 async function sendMessage(message) {
   const response = await chrome.runtime.sendMessage(message);
   if (!response?.ok) {
-    throw new Error(response?.error || 'AdGuard operation failed');
+    const error = new Error(response?.error || 'AdGuard operation failed');
+    error.filteringUnconfirmed = response?.filteringUnconfirmed;
+    throw error;
   }
   return response;
 }
