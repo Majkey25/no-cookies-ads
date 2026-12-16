@@ -54,6 +54,22 @@ Chrome MV3 packages static network rules with each extension release. Built-in f
 
 The popup reports when a browser policy, another extension, or the current Chrome build prevents a privacy setting from being controlled. Disabling a privacy toggle clears only this extension's override and restores the browser default.
 
+## How to check what changed
+
+A page can look clean while Chrome still reports that another setting controls third-party cookies. Check the symptom at the layer that handles it.
+
+```mermaid
+flowchart TD
+    Extension["Extension settings"] --> Network["Network rules"]
+    Extension --> Cosmetic["Page filters"]
+    Extension --> Browser["Chrome privacy controls"]
+    Network --> Request["Block matching requests"]
+    Cosmetic --> Page["Hide matching banners"]
+    Browser --> Policy["Third-party cookie policy"]
+```
+
+For a visible overlay, start with [page filtering](src/adguard-content.js). For the browser policy, start with [the background worker](src/background.js) and check who controls the Chrome setting. Hiding a consent banner by itself says nothing about the cookie policy.
+
 ## Scope boundary
 
 Filtering covers browser traffic that Chrome exposes to Manifest V3 extensions. This is not device-wide DNS blocking, a VPN, a proxy, or a firewall. Apps and devices outside Chrome are not filtered.
