@@ -9,6 +9,9 @@ const sourceDir = path.join(root, 'dist', 'extension');
 const releaseDir = path.join(root, 'dist', 'release');
 const requiredFiles = [
   'manifest.json',
+  'LICENSE',
+  'LICENSE-MIT',
+  'NOTICE.md',
   'background.js',
   'adguard-content.js',
   'adguard-assistant.js',

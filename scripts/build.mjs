@@ -222,7 +222,8 @@ async function copyStaticFiles() {
     'blocking-page.js',
     'NOTICE.md',
     'PRIVACY.md',
-    'LICENSE'
+    'LICENSE',
+    'LICENSE-MIT'
   ];
 
   for (const file of files) {

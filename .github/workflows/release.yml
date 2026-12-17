@@ -26,6 +26,7 @@ on:
       - PRIVACY.md
       - NOTICE.md
       - LICENSE
+      - LICENSE-MIT
       - .github/workflows/release.yml
   workflow_dispatch:
 

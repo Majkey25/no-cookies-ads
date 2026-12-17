@@ -1,5 +1,7 @@
 # Third-party notices
 
+The MIT grant in LICENSE-MIT covers original code by Majkey25. The combined extension is distributed under GPL-3.0-only. See LICENSE.
+
 ## AdGuard
 
 This extension uses `@adguard/api-mv3`, `@adguard/tswebextension`, and `@adguard/dnr-rulesets` from AdGuard.

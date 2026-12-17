@@ -90,6 +90,9 @@ test('release archive excludes browser metadata and preserves packaged resources
   const directory = await fs.mkdtemp(path.join(temporary, 'package-'));
   const files = {
     'manifest.json': JSON.stringify({ version: '1.0.0' }),
+    'LICENSE': 'GPL text',
+    'LICENSE-MIT': 'MIT text',
+    'NOTICE.md': 'Third-party notices',
     'background.js': 'background fixture',
     'adguard-content.js': 'content fixture',
     'adguard-assistant.js': 'assistant fixture',

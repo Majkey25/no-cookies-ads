@@ -136,4 +136,4 @@ Browser regressions load the packaged extension in an isolated Chromium profile.
 
 The filtering engine, ruleset tooling, Assistant, and primary packaged filter assets come from [AdGuard](https://github.com/AdguardTeam). Additional pinned filter rules come from [Brave](https://github.com/brave/adblock-lists). See [NOTICE.md](NOTICE.md).
 
-Licensed under [GPL-3.0-only](LICENSE).
+Majkey25’s original code is available under the [MIT License](LICENSE-MIT). The combined extension with AdGuard is distributed under [GPL-3.0-only](LICENSE). Third-party code and filter lists retain their respective licenses.
