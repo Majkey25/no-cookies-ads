@@ -1,6 +1,6 @@
-# No Cookies & Ads v1.3.7
+# No Cookies & Ads v1.3.8
 
-- Keep an updated blocked request at the top of the log and retain it when an older entry expires.
+- Update Axios to 1.22.0 for the AdGuard ruleset build. The extension keeps the same permissions and filtering behavior.
 
 Banner hiding does not accept or reject consent. Disable protection for a site and reload to review its privacy choices.
 
