@@ -228,3 +228,15 @@ function fakeChromeSetting(value, levelOfControl = 'controllable_by_this_extensi
     }
   };
 }
+
+test('a later event moves its merged request to the recent end before eviction', () => {
+  const first = { requestId: 'a', tabId: 7 };
+  const initial = [first, { requestId: 'b' }];
+  const updated = AdguardUtils.mergeBlockedRequest(initial, { requestId: 'a', rule: 'new' }, 2);
+  assert.deepEqual(updated.map(entry => entry.requestId), ['b', 'a']);
+  assert.equal(updated[1].tabId, 7);
+  assert.equal(updated[1].rule, 'new');
+  const final = AdguardUtils.mergeBlockedRequest(updated, { requestId: 'c' }, 2);
+  assert.deepEqual(final.map(entry => entry.requestId), ['a', 'c']);
+  assert.deepEqual(initial, [first, { requestId: 'b' }]);
+});
