@@ -4,30 +4,6 @@ on:
   push:
     branches:
       - main
-    paths:
-      - manifest.json
-      - package.json
-      - package-lock.json
-      - vendor/**
-      - src/**
-      - lib/**
-      - scripts/**
-      - popup.html
-      - popup.css
-      - popup.js
-      - popup-adguard.js
-      - blocking-page.html
-      - blocking-page.css
-      - blocking-page.js
-      - icons/**
-      - assets/**
-      - README.md
-      - RELEASE_NOTES.md
-      - PRIVACY.md
-      - NOTICE.md
-      - LICENSE
-      - LICENSE-MIT
-      - .github/workflows/release.yml
   workflow_dispatch:
 
 permissions:
@@ -36,17 +12,21 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.scope.outputs.publish }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
+          cache: npm
           registry-url: https://registry.npmjs.org
 
       - name: Install dependencies
@@ -70,13 +50,32 @@ jobs:
         shell: bash
         run: |
           unzip -Z1 dist/release/no-cookies-ads.zip | grep -Fx "manifest.json"
+          test -f dist/extension/manifest.json
           test -f dist/extension/background.js
           test -f dist/extension/adguard-content.js
           test -f dist/extension/adguard-assistant.js
           test -f dist/extension/blocking-page.html
           test -f dist/extension/filters/catalog.json
 
+      # Every main push gets one full build. Only changes to release inputs publish it.
+      - name: Check release inputs
+        id: scope
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push && ! "$BEFORE" =~ ^0+$ ]]; then
+            changes=$(git diff --name-only --no-renames "$BEFORE" "$GITHUB_SHA" -- \
+                manifest.json package.json package-lock.json vendor/ src/ lib/ scripts/ \
+                popup.html popup.css popup.js popup-adguard.js blocking-page.html blocking-page.css \
+                blocking-page.js icons/ assets/ README.md RELEASE_NOTES.md PRIVACY.md NOTICE.md \
+                LICENSE LICENSE-MIT .github/workflows/release.yml)
+            [[ -n "$changes" ]] || exit 0
+          fi
+          echo 'publish=true' >> "$GITHUB_OUTPUT"
+
       - name: Upload tested release archives
+        if: steps.scope.outputs.publish == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-archives
@@ -85,6 +84,7 @@ jobs:
 
   release:
     needs: build
+    if: needs.build.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
