@@ -31,7 +31,7 @@ let lastAppliedPrivacy = null;
 let lastConfiguredAt = null;
 let lastConfigurationError = null;
 let privacyStatus = null;
-let blockedRequests = [];
+const blockedRequests = new Map();
 let braveRules = [];
 
 const protectionReady = initializeProtection().catch((error) => {
@@ -165,7 +165,7 @@ async function handleDashboardMessage(message) {
     case 'GET_ADGUARD_LOG':
       return getBlockedRequestLog();
     case 'CLEAR_ADGUARD_LOG':
-      blockedRequests = [];
+      blockedRequests.clear();
       return { ok: true };
     case 'SET_CURRENT_SITE_PROTECTION':
       return queueSettings(() => setCurrentSiteProtection(message));
@@ -189,7 +189,7 @@ async function getAdguardState() {
     engineRunning: adguardRunning,
     filteringUnconfirmed,
     rulesCount: adguardApi?.getRulesCount?.() ?? 0,
-    blockedRequestCount: blockedRequests.length,
+    blockedRequestCount: blockedRequests.size,
     lastConfiguredAt,
     lastConfigurationError,
     currentTabId: tab?.id ?? null,
@@ -476,7 +476,7 @@ async function handleAssistantRule(rule) {
 }
 
 function handleBlockedRequest(event) {
-  blockedRequests = AdguardUtils.mergeBlockedRequest(blockedRequests, event, MAX_BLOCKED_REQUESTS);
+  AdguardUtils.recordBlockedRequest(blockedRequests, event, MAX_BLOCKED_REQUESTS);
 }
 
 async function getBlockedRequestLog() {
@@ -484,7 +484,7 @@ async function getBlockedRequestLog() {
   return {
     ok: true,
     currentTabId: tab?.id ?? null,
-    log: blockedRequests.map((entry) => ({ ...entry }))
+    log: Array.from(blockedRequests.values(), (entry) => ({ ...entry }))
   };
 }
 

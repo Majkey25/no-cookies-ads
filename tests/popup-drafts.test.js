@@ -76,7 +76,7 @@ function sitePopup({ maxEnabledStaticRulesets, savedSettings, privacy, rejectSta
   const engine = {
     getMessageHandler() {},
     onAssistantCreateRule: { subscribe() {} },
-    onRequestBlocked: { addListener() {} },
+    onRequestBlocked: { addListener(listener) { engine.block = listener; } },
     rejectStart,
     async start(config) {
       if (this.active) throw new Error('Already started');
@@ -129,6 +129,26 @@ function sitePopup({ maxEnabledStaticRulesets, savedSettings, privacy, rejectSta
   fixture.context.chrome.storage = worker.chrome.storage;
   return { ...fixture, tab, send, engine, stored: () => settings, allowlist: () => settings.adguard.allowlist };
 }
+
+test('the worker sends bounded log snapshots and clears both the log and count', async () => {
+  const { engine, send } = sitePopup();
+  await send({ type: 'GET_ADGUARD_STATE' });
+  for (let i = 0; i < 200; i++) engine.block({ requestId: String(i), tabId: 7 });
+  engine.block({ requestId: '0', tabId: undefined, rule: 'new' });
+  engine.block({ requestId: '200' });
+  const { log } = await send({ type: 'GET_ADGUARD_LOG' });
+  assert.equal((await send({ type: 'GET_ADGUARD_STATE' })).blockedRequestCount, 200);
+  assert.equal(log.length, 200);
+  assert.equal(log[0].requestId, '2');
+  assert.equal(log.at(-2).requestId, '0');
+  assert.equal(log.at(-2).tabId, 7);
+  assert.equal(log.at(-2).rule, 'new');
+  assert.equal(log.at(-1).requestId, '200');
+  await send({ type: 'CLEAR_ADGUARD_LOG' });
+  assert.equal((await send({ type: 'GET_ADGUARD_STATE' })).blockedRequestCount, 0);
+  assert.equal((await send({ type: 'GET_ADGUARD_LOG' })).log.length, 0);
+  assert.equal(log.length, 200);
+});
 
 test('a slow disable cannot finish after a newer enable and turn filtering back off', async () => {
   const fixture = sitePopup();

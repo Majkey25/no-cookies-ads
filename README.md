@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Majkey25/no-cookies-ads/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Majkey25/no-cookies-ads/ci.yml?branch=main&style=flat-square&label=CI" alt="CI status"></a>
+  <a href="https://github.com/Majkey25/no-cookies-ads/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/Majkey25/no-cookies-ads/release.yml?branch=main&style=flat-square&label=CI" alt="CI status"></a>
   <a href="https://github.com/Majkey25/no-cookies-ads/releases"><img src="https://img.shields.io/github/v/release/Majkey25/no-cookies-ads?style=flat-square" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Majkey25/no-cookies-ads?style=flat-square" alt="GPL-3.0 license"></a>
   <img src="https://img.shields.io/badge/telemetry-none-111113?style=flat-square" alt="No telemetry">

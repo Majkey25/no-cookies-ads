@@ -127,21 +127,23 @@ test('domain helpers normalize lists and reject unsafe schemes', () => {
 });
 
 test('request log deduplicates request IDs and stays bounded', () => {
-  let log = [];
-  log = AdguardUtils.mergeBlockedRequest(log, {
+  const log = new Map();
+  AdguardUtils.recordBlockedRequest(log, {
     requestId: 'a',
     requestUrl: 'https://ads.example/a.js',
     assumedFilterId: 2
   }, 2);
-  log = AdguardUtils.mergeBlockedRequest(log, {
+  AdguardUtils.recordBlockedRequest(log, {
     requestId: 'a',
     requestUrl: 'https://ads.example/a.js',
     companyCategoryName: 'Advertising'
   }, 2);
-  log = AdguardUtils.mergeBlockedRequest(log, { requestId: 'b' }, 2);
-  log = AdguardUtils.mergeBlockedRequest(log, { requestId: 'c' }, 2);
+  assert.equal(log.get('a').assumedFilterId, 2);
+  assert.equal(log.get('a').companyCategoryName, 'Advertising');
+  AdguardUtils.recordBlockedRequest(log, { requestId: 'b' }, 2);
+  AdguardUtils.recordBlockedRequest(log, { requestId: 'c' }, 2);
 
-  assert.deepEqual(log.map((entry) => entry.requestId), ['b', 'c']);
+  assert.deepEqual([...log.keys()], ['b', 'c']);
 });
 
 test('privacy adapter blocks third-party cookies and related website sets', async () => {
@@ -231,12 +233,12 @@ function fakeChromeSetting(value, levelOfControl = 'controllable_by_this_extensi
 
 test('a later event moves its merged request to the recent end before eviction', () => {
   const first = { requestId: 'a', tabId: 7 };
-  const initial = [first, { requestId: 'b' }];
-  const updated = AdguardUtils.mergeBlockedRequest(initial, { requestId: 'a', rule: 'new' }, 2);
-  assert.deepEqual(updated.map(entry => entry.requestId), ['b', 'a']);
-  assert.equal(updated[1].tabId, 7);
-  assert.equal(updated[1].rule, 'new');
-  const final = AdguardUtils.mergeBlockedRequest(updated, { requestId: 'c' }, 2);
-  assert.deepEqual(final.map(entry => entry.requestId), ['a', 'c']);
-  assert.deepEqual(initial, [first, { requestId: 'b' }]);
+  const log = new Map([['a', first], ['b', { requestId: 'b' }]]);
+  AdguardUtils.recordBlockedRequest(log, { requestId: 'a', rule: 'new' }, 2);
+  assert.deepEqual([...log.keys()], ['b', 'a']);
+  assert.equal(log.get('a').tabId, 7);
+  assert.equal(log.get('a').rule, 'new');
+  AdguardUtils.recordBlockedRequest(log, { requestId: 'c' }, 2);
+  assert.deepEqual([...log.keys()], ['a', 'c']);
+  assert.deepEqual(first, { requestId: 'a', tabId: 7 });
 });
