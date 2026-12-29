@@ -21,7 +21,7 @@
     "@adguard/tswebextension": "4.1.2",
     "archiver": "^8.0.0",
     "crypto-browserify": "^3.12.1",
-    "playwright": "1.65.1",
+    "playwright": "1.66.1",
     "stream-browserify": "^3.0.0",
     "vm-browserify": "^1.1.2",
     "webpack": "^5.112.2"
