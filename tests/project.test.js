@@ -17,14 +17,14 @@ function assertProjectFile(relativePath) {
   assert.ok(fs.existsSync(path.join(root, relativePath)), `${relativePath} must exist`);
 }
 
-test('package and manifest identify No Cookies & Ads v1.3.9', () => {
+test('package and manifest identify No Cookies & Ads v1.3.10', () => {
   const packageJson = readJson('package.json');
   const manifest = readJson('manifest.json');
 
   assert.equal(packageJson.name, 'no-cookies-ads');
-  assert.equal(packageJson.version, '1.3.9');
+  assert.equal(packageJson.version, '1.3.10');
   assert.equal(manifest.name, 'No Cookies & Ads');
-  assert.equal(manifest.version, '1.3.9');
+  assert.equal(manifest.version, '1.3.10');
   assert.equal(packageJson.license, 'GPL-3.0-only');
   assert.equal(packageJson.dependencies['js-yaml'], 'file:vendor/js-yaml-compat');
   assert.equal(packageJson.dependencies['js-yaml-modern'], 'npm:js-yaml@5.5.0');

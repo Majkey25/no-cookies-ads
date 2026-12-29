@@ -150,6 +150,76 @@ test('the worker sends bounded log snapshots and clears both the log and count',
   assert.equal(log.length, 200);
 });
 
+async function currentTabLog() {
+  const fixture = sitePopup();
+  await fixture.run('refreshDashboard()');
+  // Same-ID changes must be detected even within one millisecond.
+  fixture.run('Date.now = () => 1700000000000');
+  const log = fixture.elements.get('requestLog');
+  const scope = fixture.elements.get('requestLogScope');
+  scope.value = 'current';
+  log.closest('details').open = true;
+  return { ...fixture, log, scope };
+}
+
+test('other tabs leave current rows intact but are available immediately in all tabs', async () => {
+  const { engine, log, scope, run } = await currentTabLog();
+  engine.block({ requestId: 'a', tabId: 1, requestUrl: 'https://first.example/' });
+  await run('refreshRuntimeOnly()');
+  const [first] = log.children;
+  await run('refreshRuntimeOnly()');
+  assert.equal(log.children[0], first);
+  engine.block({ requestId: 'b', tabId: 2, requestUrl: 'https://other.example/' });
+  await run('refreshRuntimeOnly()');
+  assert.equal(log.children[0], first);
+  scope.value = 'all';
+  run('renderRequestLog()');
+  assert.deepEqual(log.children.map(row => row.children[1].textContent),
+    ['https://other.example/', 'https://first.example/']);
+
+  scope.value = 'current';
+  run('renderRequestLog()');
+  engine.block({ requestId: 'a', assumedFilterId: 17 });
+  await run('refreshRuntimeOnly()');
+  assert.equal(log.children[0].children[2].textContent, 'Filter 17');
+  for (let i = 0; i < 200; i++) engine.block({ requestId: String(i), tabId: 2 });
+  await run('refreshRuntimeOnly()');
+  assert.equal(log.children[0].textContent, 'No blocked requests in this view yet.');
+});
+
+test('a failed log refresh on a tab switch retries against the last rendered rows', async () => {
+  const { context, engine, log, run, send, tab } = await currentTabLog();
+  engine.block({ requestId: 'a', tabId: 1, requestUrl: 'https://first.example/' });
+  engine.block({ requestId: 'b', tabId: 2, requestUrl: 'https://other.example/' });
+  await run('refreshRuntimeOnly()');
+  tab.id = 2;
+  context.chrome.runtime.sendMessage = message => message.type === 'GET_ADGUARD_LOG'
+    ? { ok: false, error: 'Log unavailable' } : send(message);
+  await run('refreshRuntimeOnly()');
+  assert.equal(log.children[0].children[1].textContent, 'https://first.example/');
+  context.chrome.runtime.sendMessage = send;
+  await run('refreshRuntimeOnly()');
+  assert.equal(log.children[0].children[1].textContent, 'https://other.example/');
+});
+
+test('a late log reply cannot restore cleared rows or prevent the same rows from returning', async () => {
+  const fixture = await currentTabLog();
+  const { engine, log, run } = fixture;
+  const entry = { requestId: 'a', tabId: 1, requestUrl: 'https://first.example/' };
+  engine.block(entry);
+  await run('refreshRuntimeOnly()');
+  const reply = holdNextReply(fixture);
+  const pending = run('refreshRequestLog()');
+  await reply.held;
+  await run('clearRequestLog()');
+  reply.release();
+  await pending;
+  assert.equal(log.children[0].textContent, 'No blocked requests in this view yet.');
+  engine.block(entry);
+  await run('refreshRuntimeOnly()');
+  assert.equal(log.children[0].children[1].textContent, entry.requestUrl);
+});
+
 test('a slow disable cannot finish after a newer enable and turn filtering back off', async () => {
   const fixture = sitePopup();
   await fixture.run('refreshDashboard()');
