@@ -17,7 +17,7 @@
     "js-yaml-modern": "npm:js-yaml@5.5.0"
   },
   "devDependencies": {
-    "@adguard/dnr-rulesets": "4.1.20260823070052",
+    "@adguard/dnr-rulesets": "7.0.20261221004221",
     "@adguard/tswebextension": "4.1.2",
     "archiver": "^8.0.0",
     "crypto-browserify": "^3.12.1",
