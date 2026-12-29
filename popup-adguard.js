@@ -42,6 +42,7 @@ const PRESET_HELP = Object.freeze({
 let dashboardState = null;
 let catalog = [];
 let blockedLog = [];
+let renderedLogJson = null;
 let refreshTimer = null;
 let stateRevision = 0;
 let logRevision = 0;
@@ -82,7 +83,7 @@ function wireEvents() {
   assistantCloseButton.addEventListener('click', () => runCommand('CLOSE_ADGUARD_ASSISTANT', 'Assistant closed'));
   requestLogScope.addEventListener('change', renderRequestLog);
   requestLogDetails.addEventListener('toggle', () => {
-    if (requestLogDetails.open) refreshRequestLog(true);
+    if (requestLogDetails.open) refreshRequestLog();
   });
   requestLogClearButton.addEventListener('click', clearRequestLog);
   copyDiagnosticsButton.addEventListener('click', copyDiagnostics);
@@ -114,7 +115,6 @@ async function refreshDashboard(includeSettings = true) {
   try {
     const state = await sendMessage({ type: 'GET_ADGUARD_STATE' });
     if (revision !== stateRevision) return;
-    const tabChanged = dashboardState?.currentTabId !== state.currentTabId;
     if (state.filteringUnconfirmed && !dashboardState?.filteringUnconfirmed) {
       PopupApp.setStatus(state.lastConfigurationError, 'error');
     }
@@ -122,7 +122,7 @@ async function refreshDashboard(includeSettings = true) {
     PopupApp.setSettings(state.settings);
     if (includeSettings) renderSettings();
     else renderRuntime();
-    if (requestLogDetails.open) await refreshRequestLog(tabChanged);
+    if (requestLogDetails.open) await refreshRequestLog();
   } catch (error) {
     if (revision !== stateRevision) return;
     if (error.filteringUnconfirmed) {
@@ -137,16 +137,13 @@ async function refreshDashboard(includeSettings = true) {
   }
 }
 
-async function refreshRequestLog(force = false) {
+async function refreshRequestLog() {
   const revision = ++logRevision;
   try {
     const response = await sendMessage({ type: 'GET_ADGUARD_LOG' });
     if (revision !== logRevision || !requestLogDetails.open) return;
-    const next = Array.isArray(response.log) ? response.log : [];
-    if (force || JSON.stringify(next) !== JSON.stringify(blockedLog)) {
-      blockedLog = next;
-      renderRequestLog();
-    }
+    blockedLog = Array.isArray(response.log) ? response.log : [];
+    renderRequestLog();
   } catch (error) {
     if (revision !== logRevision || !requestLogDetails.open) return;
     PopupApp.setStatus(error.message || 'Failed to refresh request log', 'error');
@@ -428,13 +425,18 @@ async function clearRequestLog() {
 }
 
 function renderRequestLog() {
-  requestLog.replaceChildren();
   const currentTabOnly = requestLogScope.value === 'current';
   const tabId = dashboardState?.currentTabId;
   const entries = blockedLog
     .filter((entry) => !currentTabOnly || entry.tabId === tabId)
     .slice(-200)
     .reverse();
+
+  // Keep the full log for scope changes, but compare only the rows in this view.
+  const json = JSON.stringify(entries);
+  if (json === renderedLogJson) return;
+  renderedLogJson = json;
+  requestLog.replaceChildren();
 
   if (entries.length === 0) {
     const empty = document.createElement('p');
