@@ -18,7 +18,7 @@
   },
   "devDependencies": {
     "@adguard/dnr-rulesets": "4.1.20260823070052",
-    "@adguard/tswebextension": "4.1.2",
+    "@adguard/tswebextension": "8.0.3",
     "archiver": "^8.0.0",
     "crypto-browserify": "^3.12.1",
     "playwright": "1.65.1",
