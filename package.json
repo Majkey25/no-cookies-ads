@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@adguard/agtree-runtime": "npm:@adguard/agtree@4.4.0",
-    "@adguard/api-mv3": "2.0.1",
+    "@adguard/api-mv3": "4.0.1",
     "js-yaml": "file:vendor/js-yaml-compat",
     "js-yaml-modern": "npm:js-yaml@5.5.0"
   },
